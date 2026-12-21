@@ -1033,4 +1033,225 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Gecontroleerde lokale import';
+
+  const info = document.createElement('p');
+  info.textContent =
+    'Alleen nieuwe deelnemers toevoegen. Bestaande gegevens blijven behouden.';
+
+  const previewButton = document.createElement('button');
+  previewButton.type = 'button';
+  previewButton.textContent = 'Import controleren';
+
+  const backupButton = document.createElement('button');
+  backupButton.type = 'button';
+  backupButton.textContent = 'Herstelback-up downloaden';
+  backupButton.disabled = true;
+
+  const confirmLabel = document.createElement('label');
+  const confirmBox = document.createElement('input');
+  confirmBox.type = 'checkbox';
+  confirmBox.style.width = 'auto';
+  confirmLabel.append(confirmBox,
+    document.createTextNode(' Ik heb gecontroleerd dat de herstelback-up is gedownload.'));
+
+  const importButton = document.createElement('button');
+  importButton.type = 'button';
+  importButton.textContent = 'Nieuwe deelnemers lokaal importeren';
+  importButton.disabled = true;
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gecontroleerd.';
+
+  const list = document.createElement('ul');
+
+  section.append(heading, info, previewButton, backupButton,
+    confirmLabel, importButton, status, list);
+  document.querySelector('main').appendChild(section);
+
+  let pending = [];
+  let snapshot = null;
+  let backedUp = false;
+
+  function resetApproval() {
+    pending = [];
+    snapshot = null;
+    backedUp = false;
+    confirmBox.checked = false;
+    backupButton.disabled = true;
+    importButton.disabled = true;
+    list.replaceChildren();
+  }
+
+  function valid(items) {
+    return Array.isArray(items) &&
+      items.every(p =>
+        Number.isInteger(p.id) &&
+        p.id > 0 &&
+        typeof p.last === 'string') &&
+      new Set(items.map(p => p.id)).size === items.length;
+  }
+
+  previewButton.onclick = async function () {
+    resetApproval();
+    status.textContent = 'OneDrive controleren...';
+
+    try {
+      if (!window.msal) throw Error('Microsoft-bibliotheek ontbreekt.');
+
+      const app = new msal.PublicClientApplication({
+        auth: {
+          clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+          authority: 'https://login.microsoftonline.com/organizations',
+          redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+        },
+        cache: { cacheLocation: 'sessionStorage' }
+      });
+
+      let account = app.getAllAccounts()[0];
+
+      if (!account) {
+        const result = await app.loginPopup({
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+        account = result.account;
+      }
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch (error) {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const path =
+        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+      const response = await fetch(path, {
+        headers: { Authorization: 'Bearer ' + token.accessToken }
+      });
+
+      if (!response.ok) {
+        throw Error('OneDrive lezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+
+      if (!valid(data.people) || !valid(people)) {
+        throw Error('Ongeldige of dubbele deelnemersnummers.');
+      }
+
+      const existing = new Set(people.map(p => p.id));
+      pending = data.people.filter(p => !existing.has(p.id))
+        .map(p => ({ ...p }));
+
+      snapshot = JSON.stringify({ people, matches });
+
+      for (const p of pending) {
+        const li = document.createElement('li');
+        li.textContent = 'Nieuw: nummer ' + p.id + ', ' +
+          [p.first, p.last].filter(Boolean).join(' ');
+        list.appendChild(li);
+      }
+
+      if (!pending.length) {
+        status.textContent =
+          'Geen nieuwe deelnemers. Import is niet nodig.';
+        return;
+      }
+
+      backupButton.disabled = false;
+      status.textContent = pending.length +
+        ' nieuwe deelnemer(s) gevonden. Maak eerst een herstelback-up.';
+    } catch (error) {
+      resetApproval();
+      status.textContent =
+        'Controle mislukt: ' + (error.message || String(error));
+    }
+  };
+
+  backupButton.onclick = function () {
+    if (!snapshot || !pending.length) return;
+
+    download(
+      'waardergolf-181-voor-import.json',
+      JSON.stringify({
+        version: 2,
+        ...JSON.parse(snapshot)
+      }, null, 2),
+      'application/json'
+    );
+
+    backedUp = true;
+    status.textContent =
+      'Back-updownload gestart. Controleer het bestand in Downloads.';
+  };
+
+  confirmBox.onchange = function () {
+    importButton.disabled =
+      !backedUp || !confirmBox.checked || !pending.length;
+  };
+
+  importButton.onclick = function () {
+    if (!snapshot || !backedUp || !confirmBox.checked ||
+        !pending.length) return;
+
+    if (JSON.stringify({ people, matches }) !== snapshot) {
+      resetApproval();
+      status.textContent =
+        'Lokale gegevens zijn intussen gewijzigd. Controleer opnieuw.';
+      return;
+    }
+
+    if (!confirm('Voeg ' + pending.length +
+        ' nieuwe testdeelnemer(s) lokaal toe? Bestaande deelnemers blijven behouden.')) {
+      return;
+    }
+
+    const original = people.map(p => ({ ...p }));
+    const originalMatches = JSON.stringify(matches);
+
+    try {
+      const ids = new Set(people.map(p => p.id));
+      if (pending.some(p => ids.has(p.id))) {
+        throw Error('Deelnemersnummer bestaat inmiddels al.');
+      }
+
+      people = [...people, ...pending.map(p => ({ ...p }))];
+
+      if (!save()) {
+        throw Error('Lokale opslag mislukt.');
+      }
+
+      if (JSON.stringify(matches) !== originalMatches) {
+        throw Error('Wedstrijdgegevens zijn onverwacht gewijzigd.');
+      }
+
+      const count = pending.length;
+      resetApproval();
+      status.textContent = count +
+        ' nieuwe deelnemer(s) lokaal toegevoegd. Wedstrijden behouden.';
+    } catch (error) {
+      people = original;
+      save();
+      resetApproval();
+      status.textContent =
+        'Import afgebroken: ' + (error.message || String(error));
+    }
+  };
+})();
+</script>
 </body></html>
