@@ -843,4 +843,139 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Nulwijzigingstest';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Controleer of import nodig is';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gecontroleerd.';
+  section.append(heading, button, status);
+  document.querySelector('main').appendChild(section);
+
+  button.onclick = async function () {
+    button.disabled = true;
+    status.textContent = 'OneDrive controleren...';
+
+    try {
+      if (!window.msal) {
+        throw Error('Microsoft-bibliotheek ontbreekt.');
+      }
+
+      const app = new msal.PublicClientApplication({
+        auth: {
+          clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+          authority: 'https://login.microsoftonline.com/organizations',
+          redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+        },
+        cache: { cacheLocation: 'sessionStorage' }
+      });
+
+      let account = app.getAllAccounts()[0];
+      if (!account) {
+        const login = await app.loginPopup({
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+        account = login.account;
+      }
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch (error) {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const path =
+        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+      const response = await fetch(path, {
+        headers: {
+          Authorization: 'Bearer ' + token.accessToken
+        }
+      });
+
+      if (!response.ok) {
+        throw Error('Lezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+      const valid = items =>
+        Array.isArray(items) &&
+        items.every(p =>
+          Number.isInteger(p.id) && p.id > 0 &&
+          typeof p.last === 'string') &&
+        new Set(items.map(p => p.id)).size === items.length;
+
+      if (!valid(people) || !valid(data.people)) {
+        throw Error('Ongeldige of dubbele deelnemersnummers.');
+      }
+
+      const fields = [
+        'first', 'last', 'mobile', 'email',
+        'birth', 'ngf', 'handicap', 'notes'
+      ];
+
+      const normalize = (value, field) => {
+        const text = String(value == null ? '' : value).trim();
+        return field === 'handicap'
+          ? text.replace(',', '.')
+          : text;
+      };
+
+      const central = new Map(
+        data.people.map(p => [p.id, p])
+      );
+
+      let differences = 0;
+
+      for (const local of people) {
+        const cloud = central.get(local.id);
+
+        if (!cloud) {
+          differences++;
+          continue;
+        }
+
+        if (fields.some(field =>
+          normalize(local[field], field) !==
+          normalize(cloud[field], field)
+        )) {
+          differences++;
+        }
+      }
+
+      for (const cloud of data.people) {
+        if (!people.some(p => p.id === cloud.id)) {
+          differences++;
+        }
+      }
+
+      status.textContent = differences === 0
+        ? 'Geen import nodig. Alle gecontroleerde gegevens zijn gelijk.'
+        : 'Er zijn ' + differences +
+          ' afwijkende of ontbrekende deelnemers. Eerst beoordelen.';
+
+      status.textContent += ' Geen gegevens gewijzigd.';
+    } catch (error) {
+      status.textContent =
+        'Controle mislukt: ' + (error.message || String(error));
+    } finally {
+      button.disabled = false;
+    }
+  };
+})();
+</script>
 </body></html>
