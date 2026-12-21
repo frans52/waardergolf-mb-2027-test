@@ -246,4 +246,82 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  section.innerHTML = `
+    <h2>Versie 1.8 · Deelnemers vergelijken</h2>
+    <p>Vergelijk de lokale deelnemers met de laatst
+       opgehaalde centrale lijst.</p>
+    <button type="button" id="v18-compare">
+      Vergelijk deelnemers
+    </button>
+    <p id="v18-compare-status" role="status">
+      Nog niet vergeleken.
+    </p>
+    <ul id="v18-compare-list"></ul>
+  `;
+  document.querySelector('main').appendChild(section);
+
+  document.getElementById('v18-compare').onclick = () => {
+    const status = document.getElementById('v18-compare-status');
+    const list = document.getElementById('v18-compare-list');
+    list.replaceChildren();
+
+    const centralItems = [
+      ...document.querySelectorAll('#v18-list li')
+    ].map(li => li.textContent);
+
+    if (!centralItems.length) {
+      status.textContent =
+        'Haal eerst de centrale deelnemers op in versie 1.8.';
+      return;
+    }
+
+    const localItems = people.map(p => ({
+      name: [p.first, p.last].filter(Boolean).join(' '),
+      handicap: p.handicap || 'onbekend'
+    }));
+
+    const centralNames = centralItems.map(text =>
+      text.split(' · handicap ')[0].trim().toLowerCase()
+    );
+
+    const localNames = localItems.map(p =>
+      p.name.trim().toLowerCase()
+    );
+
+    function addResult(text) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    }
+
+    for (const p of localItems) {
+      const name = p.name.trim().toLowerCase();
+
+      if (centralNames.includes(name)) {
+        addResult('In beide lijsten: ' + p.name);
+      } else {
+        addResult('Alleen lokaal: ' + p.name);
+      }
+    }
+
+    for (const text of centralItems) {
+      const name = text.split(' · handicap ')[0].trim();
+
+      if (!localNames.includes(name.toLowerCase())) {
+        addResult('Alleen centraal: ' + name);
+      }
+    }
+
+    status.textContent =
+      'Vergelijking voltooid. Lokaal: ' + localItems.length +
+      ', centraal: ' + centralItems.length +
+      '. Geen gegevens gewijzigd.';
+  };
+})();
+</script>
 </body></html>
