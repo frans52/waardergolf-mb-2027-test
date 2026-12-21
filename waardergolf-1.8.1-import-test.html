@@ -692,4 +692,155 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Verschillen voor import';
+  section.appendChild(heading);
+
+  const info = document.createElement('p');
+  info.textContent =
+    'Vergelijk lokale en centrale deelnemers zonder wijzigingen.';
+  section.appendChild(info);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Toon verschillen';
+  section.appendChild(button);
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet vergeleken.';
+  section.appendChild(status);
+
+  const list = document.createElement('ul');
+  section.appendChild(list);
+
+  document.querySelector('main').appendChild(section);
+
+  const name = p =>
+    [p.first, p.last].filter(Boolean).join(' ').trim();
+
+  const normalized = v =>
+    String(v == null ? '' : v).trim().toLowerCase();
+
+  function add(text) {
+    const li = document.createElement('li');
+    li.textContent = text;
+    list.appendChild(li);
+  }
+
+  button.onclick = async function () {
+    try {
+      status.textContent = 'Centrale gegevens ophalen...';
+      list.replaceChildren();
+
+      if (!window.msal) throw Error('Microsoft-bibliotheek ontbreekt.');
+
+      const app = new msal.PublicClientApplication({
+        auth: {
+          clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+          authority: 'https://login.microsoftonline.com/organizations',
+          redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+        },
+        cache: { cacheLocation: 'sessionStorage' }
+      });
+
+      let account = app.getAllAccounts()[0];
+
+      if (!account) {
+        const result = await app.loginPopup({
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+        account = result.account;
+      }
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch (error) {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const path =
+        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+      const response = await fetch(path, {
+        headers: { Authorization: 'Bearer ' + token.accessToken }
+      });
+
+      if (!response.ok) {
+        throw Error('OneDrive lezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+      const valid = items =>
+        Array.isArray(items) &&
+        items.every(p =>
+          Number.isInteger(p.id) && p.id > 0 &&
+          typeof p.last === 'string') &&
+        new Set(items.map(p => p.id)).size === items.length;
+
+      if (!valid(data.people) || !valid(people)) {
+        throw Error('Ongeldige of dubbele deelnemersnummers.');
+      }
+
+      const local = new Map(people.map(p => [p.id, p]));
+      const central = new Map(data.people.map(p => [p.id, p]));
+
+      for (const p of data.people) {
+        const existing = local.get(p.id);
+
+        if (!existing) {
+          add('Nieuw centraal: nummer ' + p.id + ', ' + name(p));
+          continue;
+        }
+
+        const fields = ['first', 'last', 'handicap',
+          'mobile', 'email', 'birth', 'ngf', 'notes'];
+        const differences = fields.filter(field => {
+          const a = existing[field];
+          const b = p[field];
+          if (field === 'handicap') {
+            return normalized(a).replace(',', '.') !==
+                   normalized(b).replace(',', '.');
+          }
+          return normalized(a) !== normalized(b);
+        });
+
+        if (differences.length) {
+          add('Nummer ' + p.id + ' (' + name(p) +
+            '): verschillen in ' + differences.join(', '));
+        } else {
+          add('Nummer ' + p.id + ' (' + name(p) +
+            '): alle gecontroleerde gegevens gelijk.');
+        }
+      }
+
+      for (const p of people) {
+        if (!central.has(p.id)) {
+          add('Alleen lokaal: nummer ' + p.id + ', ' + name(p));
+        }
+      }
+
+      status.textContent =
+        'Vergelijking voltooid. Lokaal: ' + people.length +
+        ', centraal: ' + data.people.length +
+        '. Niets gewijzigd.';
+    } catch (error) {
+      status.textContent =
+        'Controle mislukt: ' + (error.message || String(error));
+    }
+  };
+})();
+</script>
 </body></html>
