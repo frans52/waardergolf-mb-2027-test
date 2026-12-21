@@ -324,4 +324,80 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  section.innerHTML = `
+    <h2>Versie 1.8 · Uitgebreide deelnemerscontrole</h2>
+    <p>Controle op naam, deelnemersnummer en handicap.</p>
+    <button type="button" id="v18-detail-check">
+      Controleer deelnemersgegevens
+    </button>
+    <p id="v18-detail-status" role="status">
+      Nog niet gecontroleerd.
+    </p>
+    <ul id="v18-detail-results"></ul>
+  `;
+  document.querySelector('main').appendChild(section);
+
+  document.getElementById('v18-detail-check').onclick = () => {
+    const status = document.getElementById('v18-detail-status');
+    const results = document.getElementById('v18-detail-results');
+    results.replaceChildren();
+
+    const central = [
+      ...document.querySelectorAll('#v18-list li')
+    ].map(li => li.textContent);
+
+    if (!central.length) {
+      status.textContent =
+        'Haal eerst de centrale deelnemers op in versie 1.8.';
+      return;
+    }
+
+    const normalize = value =>
+      String(value || '').trim().toLowerCase();
+
+    const add = text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      results.appendChild(li);
+    };
+
+    for (const p of people) {
+      const name = [p.first, p.last].filter(Boolean).join(' ');
+      const found = central.find(text =>
+        normalize(text.split(' · handicap ')[0]) === normalize(name)
+      );
+
+      if (!found) {
+        add(name + ': alleen lokaal aanwezig.');
+        continue;
+      }
+
+      const cloudHandicap =
+        found.split(' · handicap ')[1] || 'onbekend';
+
+      const localHandicap = p.handicap || 'onbekend';
+
+      if (normalize(localHandicap.replace(',', '.')) ===
+          normalize(cloudHandicap.replace(',', '.'))) {
+        add(name + ': handicap komt overeen (' +
+            localHandicap + ').');
+      } else {
+        add(name + ': verschil in handicap. Lokaal ' +
+            localHandicap + ', centraal ' + cloudHandicap + '.');
+      }
+
+      add(name + ': lokaal deelnemersnummer ' + p.id +
+          '. Centraal nummer nog niet gecontroleerd.');
+    }
+
+    status.textContent =
+      'Controle voltooid. Geen gegevens gewijzigd.';
+  };
+})();
+</script>
 </body></html>
