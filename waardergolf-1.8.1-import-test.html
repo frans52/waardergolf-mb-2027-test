@@ -1170,7 +1170,7 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
       }
 
       const path =
-        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-181-import-proef.json:/content';
 
       const response = await fetch(path, {
         headers: { Authorization: 'Bearer ' + token.accessToken }
