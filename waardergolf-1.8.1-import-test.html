@@ -531,4 +531,114 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const title = document.createElement('h2');
+  title.textContent = 'Versie 1.8.1 · Veilige importvoorbereiding';
+  section.appendChild(title);
+
+  const info = document.createElement('p');
+  info.textContent =
+    'Controleer eerst de centrale deelnemers. Er worden nog geen gegevens gewijzigd.';
+  section.appendChild(info);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Importvoorbeeld bekijken';
+  section.appendChild(button);
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gecontroleerd.';
+  section.appendChild(status);
+
+  const list = document.createElement('ul');
+  section.appendChild(list);
+
+  document.querySelector('main').appendChild(section);
+
+  button.onclick = async function () {
+    try {
+      if (!window.msal) {
+        throw Error('Microsoft-aanmeldbibliotheek ontbreekt.');
+      }
+
+      const app = new msal.PublicClientApplication({
+        auth: {
+          clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+          authority: 'https://login.microsoftonline.com/organizations',
+          redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+        },
+        cache: { cacheLocation: 'sessionStorage' }
+      });
+
+      let account = app.getAllAccounts()[0];
+
+      if (!account) {
+        const login = await app.loginPopup({
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+        account = login.account;
+      }
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch (error) {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const path =
+        'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+      const response = await fetch(path, {
+        headers: {
+          Authorization: 'Bearer ' + token.accessToken
+        }
+      });
+
+      if (!response.ok) {
+        throw Error('OneDrive lezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data.people) ||
+          !data.people.every(p =>
+            Number.isInteger(p.id) &&
+            p.id > 0 &&
+            typeof p.last === 'string')) {
+        throw Error('Ongeldig centraal deelnemersbestand.');
+      }
+
+      list.replaceChildren();
+
+      for (const p of data.people) {
+        const li = document.createElement('li');
+        li.textContent =
+          'Nummer ' + p.id + ': ' +
+          [p.first, p.last].filter(Boolean).join(' ') +
+          ', handicap ' + (p.handicap || 'onbekend');
+        list.appendChild(li);
+      }
+
+      status.textContent =
+        'Importvoorbeeld gereed: ' + data.people.length +
+        ' centrale deelnemer(s). Geen gegevens gewijzigd.';
+    } catch (error) {
+      status.textContent =
+        'Controle mislukt: ' + (error.message || String(error));
+    }
+  };
+})();
+</script>
 </body></html>
