@@ -145,4 +145,105 @@ el('mig-check').onclick=async()=>{checked=false;el('mig-upload').disabled=true;t
 el('mig-upload').onclick=async()=>{el('mig-upload').disabled=true;try{if(!checked||cloudExists)throw Error('Controleer eerst of het migratiebestand leeg is.');if(!validate(people)||!people.length)throw Error('Geen geldige lokale deelnemers om te kopiëren.');if(!confirm('Kopieer '+people.length+' lokale TESTdeelnemer(s) naar een NIEUW OneDrive-bestand? Lokale gegevens blijven behouden.')){say('Overzetten geannuleerd.');return;}const body=JSON.stringify({version:'1.7.1',kind:'participants-migration',people},null,2);const r=await graph({method:'PUT',headers:{'Content-Type':'application/json','If-None-Match':'*'},body});if(r.status===409||r.status===412)throw Error('Er bestaat inmiddels een cloudbestand. Er is niets overschreven.');if(!r.ok)throw Error('Opslaan mislukt (HTTP '+r.status+').');checked=false;say('Kopie opgeslagen in OneDrive. Klik op Centrale deelnemers teruglezen om te controleren.');}catch(e){say(e.message);}};
 el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){say('Nog geen migratiebestand in OneDrive.');return;}if(!r.ok)throw Error('Lezen mislukt (HTTP '+r.status+').');const d=await r.json();if(!validate(d.people))throw Error('Ongeldig cloudbestand.');preview(d.people,'Centrale kopie, alleen lezen');say('Centrale deelnemers teruggelezen: '+d.people.length+'. Lokale gegevens ongewijzigd.');}catch(e){say(e.message);}};
 })();
-</script></body></html>
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  const clientId = 'a1f78b5e-2258-452d-8387-c938f18c1664';
+  const path = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+  const section = document.createElement('section');
+  section.innerHTML = `
+    <h2>Versie 1.8 · Centrale deelnemers (test)</h2>
+    <p>De centrale deelnemerslijst veilig bekijken.
+       Lokale gegevens blijven ongewijzigd.</p>
+    <p id="v18-status">Nog niet aangemeld.</p>
+    <button type="button" id="v18-login">Aanmelden</button>
+    <button type="button" id="v18-read">Centrale deelnemers ophalen</button>
+    <ul id="v18-list"></ul>
+  `;
+  document.querySelector('main').appendChild(section);
+
+  const el = id => document.getElementById(id);
+  const status = text => el('v18-status').textContent = text;
+
+  if (!window.msal) {
+    status('Microsoft-aanmeldbibliotheek ontbreekt.');
+    return;
+  }
+
+  const app = new msal.PublicClientApplication({
+    auth: {
+      clientId,
+      authority: 'https://login.microsoftonline.com/organizations',
+      redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+    },
+    cache: { cacheLocation: 'sessionStorage' }
+  });
+
+  let account = app.getAllAccounts()[0] || null;
+
+  el('v18-login').onclick = async () => {
+    try {
+      const result = await app.loginPopup({
+        scopes: ['Files.ReadWrite.AppFolder'],
+        prompt: 'select_account'
+      });
+      account = result.account;
+      status('Aangemeld als ' + account.username);
+    } catch (error) {
+      status('Aanmelden mislukt: ' + (error.message || error));
+    }
+  };
+
+  el('v18-read').onclick = async () => {
+    try {
+      if (!account) throw Error('Meld je eerst aan.');
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const response = await fetch(path, {
+        headers: { Authorization: 'Bearer ' + token.accessToken }
+      });
+
+      if (!response.ok) {
+        throw Error('Ophalen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+      if (!Array.isArray(data.people)) {
+        throw Error('Ongeldig deelnemersbestand.');
+      }
+
+      const list = el('v18-list');
+      list.replaceChildren();
+
+      for (const p of data.people) {
+        const li = document.createElement('li');
+        li.textContent = [p.first, p.last].filter(Boolean).join(' ')
+          + ' · handicap ' + (p.handicap || 'onbekend');
+        list.appendChild(li);
+      }
+
+      status('Centrale deelnemers opgehaald: ' + data.people.length
+        + '. Lokale gegevens ongewijzigd.');
+    } catch (error) {
+      status(error.message || String(error));
+    }
+  };
+})();
+</script>
+</body></html>
