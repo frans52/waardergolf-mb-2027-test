@@ -641,4 +641,55 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Herstelpunt';
+  section.appendChild(heading);
+
+  const info = document.createElement('p');
+  info.textContent =
+    'Download een volledige back-up voordat je deelnemers importeert.';
+  section.appendChild(info);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Herstelpunt downloaden';
+  section.appendChild(button);
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog geen herstelpunt gemaakt.';
+  section.appendChild(status);
+
+  document.querySelector('main').appendChild(section);
+
+  button.onclick = function () {
+    try {
+      const backup = {
+        version: '1.8.1',
+        kind: 'pre-import-backup',
+        createdAt: new Date().toISOString(),
+        people: people,
+        matches: matches
+      };
+
+      download(
+        'waardergolf-181-herstelpunt.json',
+        JSON.stringify(backup, null, 2),
+        'application/json'
+      );
+
+      status.textContent =
+        'Herstelpunt aangeboden als download. Controleer Downloads voordat je importeert.';
+    } catch (error) {
+      status.textContent =
+        'Back-up mislukt: ' + (error.message || String(error));
+    }
+  };
+})();
+</script>
 </body></html>
