@@ -1286,4 +1286,55 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Controle testopslag';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Controleer testopslag';
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gecontroleerd.';
+
+  const list = document.createElement('ul');
+
+  section.append(heading, button, status, list);
+  document.querySelector('main').appendChild(section);
+
+  const keys = [
+    ['Deelnemers', 'waardergolf-181-deelnemers-test'],
+    ['Wedstrijden', 'waardergolf-181-wedstrijden-test'],
+    ['Laatste deelnemersnummer',
+     'waardergolf-181-deelnemers-test-last-id']
+  ];
+
+  button.onclick = function () {
+    list.replaceChildren();
+
+    try {
+      for (const item of keys) {
+        const value = localStorage.getItem(item[1]);
+        const li = document.createElement('li');
+
+        li.textContent = item[0] + ': ' +
+          (value === null ? 'Niet aanwezig' : 'Aanwezig');
+
+        list.appendChild(li);
+      }
+
+      status.textContent =
+        'Controle voltooid. Geen gegevens gewijzigd.';
+    } catch (error) {
+      status.textContent =
+        'Controle mislukt: ' + (error.message || String(error));
+    }
+  };
+})();
+</script>
 </body></html>
