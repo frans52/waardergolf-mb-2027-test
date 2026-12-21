@@ -400,4 +400,135 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+{`<script>
+(function () {
+  'use strict';
+
+  const path = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
+
+  const section = document.createElement('section');
+  section.innerHTML = \`
+    <h2>Versie 1.8 · Controle deelnemersnummers</h2>
+    <p>Vergelijk unieke nummers rechtstreeks met OneDrive.</p>
+    <button type="button" id="v18-id-check">
+      Controleer deelnemersnummers
+    </button>
+    <p id="v18-id-status" role="status">
+      Nog niet gecontroleerd.
+    </p>
+    <ul id="v18-id-results"></ul>
+  \`;
+  document.querySelector('main').appendChild(section);
+
+  const el = id => document.getElementById(id);
+  const say = text => el('v18-id-status').textContent = text;
+
+  el('v18-id-check').onclick = async () => {
+    try {
+      if (!window.msal) throw Error('Microsoft-bibliotheek ontbreekt.');
+
+      const app = new msal.PublicClientApplication({
+        auth: {
+          clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+          authority: 'https://login.microsoftonline.com/organizations',
+          redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+        },
+        cache: { cacheLocation: 'sessionStorage' }
+      });
+
+      let account = app.getAllAccounts()[0];
+
+      if (!account) {
+        const login = await app.loginPopup({
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+        account = login.account;
+      }
+
+      let token;
+      try {
+        token = await app.acquireTokenSilent({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      } catch {
+        token = await app.acquireTokenPopup({
+          account,
+          scopes: ['Files.ReadWrite.AppFolder']
+        });
+      }
+
+      const response = await fetch(path, {
+        headers: {
+          Authorization: 'Bearer ' + token.accessToken
+        }
+      });
+
+      if (!response.ok) {
+        throw Error('OneDrive lezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+
+      if (!Array.isArray(data.people) ||
+          !data.people.every(p =>
+            Number.isInteger(p.id) && p.id > 0 &&
+            typeof p.last === 'string')) {
+        throw Error('Ongeldige centrale deelnemerslijst.');
+      }
+
+      const results = el('v18-id-results');
+      results.replaceChildren();
+
+      function add(text) {
+        const li = document.createElement('li');
+        li.textContent = text;
+        results.appendChild(li);
+      }
+
+      const localById = new Map(people.map(p => [p.id, p]));
+      const centralById = new Map(data.people.map(p => [p.id, p]));
+
+      if (localById.size !== people.length ||
+          centralById.size !== data.people.length) {
+        throw Error('Dubbele deelnemersnummers gevonden.');
+      }
+
+      for (const p of people) {
+        const cloud = centralById.get(p.id);
+        const name = [p.first, p.last].filter(Boolean).join(' ');
+
+        if (!cloud) {
+          add('Nummer ' + p.id + ': alleen lokaal (' + name + ').');
+          continue;
+        }
+
+        const cloudName =
+          [cloud.first, cloud.last].filter(Boolean).join(' ');
+
+        if (name.trim().toLowerCase() ===
+            cloudName.trim().toLowerCase()) {
+          add('Nummer ' + p.id + ': naam komt overeen (' + name + ').');
+        } else {
+          add('Nummer ' + p.id + ': naamverschil. Lokaal ' +
+              name + ', centraal ' + cloudName + '.');
+        }
+      }
+
+      for (const p of data.people) {
+        if (!localById.has(p.id)) {
+          add('Nummer ' + p.id + ': alleen centraal (' +
+              [p.first, p.last].filter(Boolean).join(' ') + ').');
+        }
+      }
+
+      say('Nummercontrole voltooid. Lokaal: ' + people.length +
+          ', centraal: ' + data.people.length +
+          '. Geen gegevens gewijzigd.');
+    } catch (error) {
+      say('Controle mislukt: ' + (error.message || String(error)));
+    }
+  };
+})();
+</script>`
 </body></html>
