@@ -407,7 +407,7 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   const path = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/waardergolf-171-deelnemers-migratie.json:/content';
 
   const section = document.createElement('section');
-  section.innerHTML = \`
+  section.innerHTML = `
     <h2>Versie 1.8 · Controle deelnemersnummers</h2>
     <p>Vergelijk unieke nummers rechtstreeks met OneDrive.</p>
     <button type="button" id="v18-id-check">
@@ -417,7 +417,7 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
       Nog niet gecontroleerd.
     </p>
     <ul id="v18-id-results"></ul>
-  \`;
+  `;
   document.querySelector('main').appendChild(section);
 
   const el = id => document.getElementById(id);
