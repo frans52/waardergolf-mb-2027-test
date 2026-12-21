@@ -1337,4 +1337,192 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+{`<script>
+(function () {
+  'use strict';
+
+  const filename = 'waardergolf-181-import-proef.json';
+  const path = 'https://graph.microsoft.com/v1.0/me/drive/special/approot:/' +
+    filename + ':/content';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Centrale importproef';
+
+  const checkButton = document.createElement('button');
+  checkButton.type = 'button';
+  checkButton.textContent = 'Controleer proefbestand';
+
+  const createButton = document.createElement('button');
+  createButton.type = 'button';
+  createButton.textContent = 'Maak fictief proefbestand';
+  createButton.disabled = true;
+
+  const readButton = document.createElement('button');
+  readButton.type = 'button';
+  readButton.textContent = 'Lees proefbestand terug';
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gecontroleerd.';
+
+  const list = document.createElement('ul');
+
+  section.append(heading, checkButton, createButton,
+    readButton, status, list);
+  document.querySelector('main').appendChild(section);
+
+  let checked = false;
+  let account = null;
+
+  const app = new msal.PublicClientApplication({
+    auth: {
+      clientId: 'a1f78b5e-2258-452d-8387-c938f18c1664',
+      authority: 'https://login.microsoftonline.com/organizations',
+      redirectUri: 'https://frans52.github.io/waardergolf-mb-2027-test/'
+    },
+    cache: { cacheLocation: 'sessionStorage' }
+  });
+
+  async function accessToken() {
+    account = account || app.getAllAccounts()[0];
+
+    if (!account) {
+      const login = await app.loginPopup({
+        scopes: ['Files.ReadWrite.AppFolder']
+      });
+      account = login.account;
+    }
+
+    try {
+      return (await app.acquireTokenSilent({
+        account,
+        scopes: ['Files.ReadWrite.AppFolder']
+      })).accessToken;
+    } catch (error) {
+      return (await app.acquireTokenPopup({
+        account,
+        scopes: ['Files.ReadWrite.AppFolder']
+      })).accessToken;
+    }
+  }
+
+  async function request(options) {
+    const token = await accessToken();
+    return fetch(path, {
+      ...options,
+      headers: {
+        Authorization: 'Bearer ' + token,
+        ...(options && options.headers ? options.headers : {})
+      }
+    });
+  }
+
+  function showError(error) {
+    status.textContent =
+      'Controle mislukt: ' + (error.message || String(error));
+  }
+
+  checkButton.onclick = async function () {
+    checked = false;
+    createButton.disabled = true;
+    list.replaceChildren();
+
+    try {
+      const response = await request();
+
+      if (response.status === 404) {
+        checked = true;
+        createButton.disabled = false;
+        status.textContent =
+          'Het afzonderlijke proefbestand bestaat nog niet.';
+      } else if (response.ok) {
+        status.textContent =
+          'Het proefbestand bestaat al. Overschrijven is niet toegestaan.';
+      } else {
+        throw Error('OneDrive controle: HTTP ' + response.status);
+      }
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  createButton.onclick = async function () {
+    if (!checked) return;
+    createButton.disabled = true;
+    checked = false;
+
+    if (!confirm('Maak een NIEUW OneDrive-proefbestand met twee fictieve deelnemers?')) {
+      status.textContent = 'Aanmaken geannuleerd.';
+      return;
+    }
+
+    const fictivePeople = [
+      { id: 1, first: 'Tinus', last: 'Test', handicap: '36.0' },
+      { id: 2, first: 'Proefspeler', last: 'Twee', handicap: '24.0' }
+    ];
+
+    try {
+      const response = await request({
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'If-None-Match': '*'
+        },
+        body: JSON.stringify({
+          version: '1.8.1',
+          kind: 'isolated-import-test',
+          people: fictivePeople
+        }, null, 2)
+      });
+
+      if (response.status === 409 || response.status === 412) {
+        throw Error('Het proefbestand bestaat inmiddels. Niet overschreven.');
+      }
+      if (!response.ok) {
+        throw Error('Aanmaken mislukt: HTTP ' + response.status);
+      }
+
+      status.textContent =
+        'Proefbestand aangemaakt. Lees het terug ter controle.';
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  readButton.onclick = async function () {
+    list.replaceChildren();
+
+    try {
+      const response = await request();
+
+      if (!response.ok) {
+        throw Error('Teruglezen mislukt: HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+
+      if (data.kind !== 'isolated-import-test' ||
+          !Array.isArray(data.people) ||
+          data.people.length !== 2 ||
+          data.people[0].id !== 1 ||
+          data.people[1].id !== 2) {
+        throw Error('Onverwachte inhoud van het proefbestand.');
+      }
+
+      for (const p of data.people) {
+        const li = document.createElement('li');
+        li.textContent = 'Nummer ' + p.id + ': ' +
+          p.first + ' ' + p.last + ', handicap ' + p.handicap;
+        list.appendChild(li);
+      }
+
+      status.textContent =
+        'Twee fictieve deelnemers uit OneDrive teruggelezen. Lokale gegevens ongewijzigd.';
+    } catch (error) {
+      showError(error);
+    }
+  };
+})();
+</script>
 </body></html>
