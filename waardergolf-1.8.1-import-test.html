@@ -978,4 +978,59 @@ el('mig-read').onclick=async()=>{try{const r=await graph();if(r.status===404){sa
   };
 })();
 </script>
+<script>
+(function () {
+  'use strict';
+
+  const section = document.createElement('section');
+  const heading = document.createElement('h2');
+  heading.textContent = 'Versie 1.8.1 - Simulatie nieuwe deelnemer';
+
+  const info = document.createElement('p');
+  info.textContent =
+    'Simuleer een nieuwe centrale deelnemer zonder gegevens te wijzigen.';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Simuleer deelnemer 2';
+
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Nog niet gesimuleerd.';
+
+  const list = document.createElement('ul');
+
+  section.append(heading, info, button, status, list);
+  document.querySelector('main').appendChild(section);
+
+  button.onclick = function () {
+    list.replaceChildren();
+
+    const fictive = {
+      id: 2,
+      first: 'Proefspeler',
+      last: 'Twee',
+      handicap: '24.0'
+    };
+
+    const existing = people.find(p => p.id === fictive.id);
+
+    const li = document.createElement('li');
+
+    if (existing) {
+      li.textContent =
+        'Nummer 2 bestaat al lokaal. Geen nieuwe deelnemer.';
+    } else {
+      li.textContent =
+        'Nieuwe centrale testdeelnemer: nummer 2, ' +
+        'Proefspeler Twee, handicap 24.0.';
+    }
+
+    list.appendChild(li);
+
+    status.textContent =
+      'Simulatie voltooid. Geen gegevens opgeslagen of gewijzigd.';
+  };
+})();
+</script>
 </body></html>
